@@ -194,6 +194,7 @@
 | Field | Required | Description | Type / Allowed Values | Notes |
 | ----- | -------- | ----------- | --------------------- | ----- |
 | `session_id` |  | Browser session identifier (optional - auto-injected by browser session management) | `string` | - |
+| `ws_endpoint` |  | Browser-level ws:// or wss:// endpoint for an externally managed browser (for 'script' role) | `string` | - |
 | `role` | ✅ | Playwright action: 'start' launches browser, 'script' runs Python code, 'stop' closes browser | `start`, `script`, `stop` | - |
 | `headless` |  | Run browser in headless mode (boolean or template string like {{ .vars.headless }}) | `['boolean', 'string']` | - |
 | `slow_mo_ms` |  | Slow down operations by N milliseconds (for 'start' role) | `integer` | - |

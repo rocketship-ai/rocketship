@@ -182,7 +182,7 @@ func processBrowserSessions(config *RocketshipConfig) error {
 
 // scanForBrowserUsage scans steps to determine if browser is needed and headless setting
 func scanForBrowserUsage(steps []Step) (needsBrowser bool, headless bool, err error) {
-	headless = false        // Default to non-headless (show browser for local testing)
+	headless = false // Default to non-headless (show browser for local testing)
 	seenExplicitTrue := false
 	seenExplicitFalse := false
 
@@ -237,8 +237,13 @@ func scanForBrowserUsage(steps []Step) (needsBrowser bool, headless bool, err er
 // This includes always-browser plugins (playwright, browser_use) and
 // agent steps configured with browser capability
 func usesBrowser(step Step) bool {
-	// Always-browser plugins
-	if step.Plugin == "playwright" || step.Plugin == "browser_use" {
+	if step.Plugin == "playwright" {
+		// A browser-level WebSocket supplied to the script step is managed by
+		// the caller, so Rocketship must not start or stop a local browser for it.
+		_, hasExternalEndpoint := step.Config["ws_endpoint"]
+		return !hasExternalEndpoint
+	}
+	if step.Plugin == "browser_use" {
 		return true
 	}
 

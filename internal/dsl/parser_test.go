@@ -275,6 +275,17 @@ func TestUsesBrowser(t *testing.T) {
 			expected: true,
 		},
 		{
+			name: "playwright with externally managed browser",
+			step: Step{
+				Plugin: "playwright",
+				Config: map[string]interface{}{
+					"role":        "script",
+					"ws_endpoint": "wss://browser.example.test/connect/example?token=secret",
+				},
+			},
+			expected: false,
+		},
+		{
 			name: "browser_use plugin",
 			step: Step{
 				Plugin: "browser_use",
@@ -345,4 +356,24 @@ func TestUsesBrowser(t *testing.T) {
 			assert.Equal(t, tt.expected, result, "usesBrowser should return %v for %s", tt.expected, tt.name)
 		})
 	}
+}
+
+func TestParseYAMLExternalBrowserDoesNotInjectLifecycle(t *testing.T) {
+	config, err := ParseYAML([]byte(`
+name: "Hosted Browser"
+tests:
+  - name: "Use external endpoint"
+    steps:
+      - name: "Check page"
+        plugin: "playwright"
+        config:
+          role: "script"
+          ws_endpoint: "{{ .env.BROWSER_WSS_ENDPOINT }}"
+          script: "page.goto('https://example.com')"
+`))
+	require.NoError(t, err)
+	require.Len(t, config.Tests, 1)
+	require.Len(t, config.Tests[0].Steps, 1)
+	assert.Equal(t, "Check page", config.Tests[0].Steps[0].Name)
+	assert.Nil(t, config.Tests[0].Cleanup)
 }

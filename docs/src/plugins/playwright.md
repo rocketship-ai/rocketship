@@ -26,8 +26,26 @@ Deterministic browser automation using Python scripts for precise DOM manipulati
 | `role` | Must be `script` | `script` |
 | `script` | Python Playwright code | See examples below |
 | `env` | Environment variables for script | `{"KEY": "value"}` |
+| `ws_endpoint` | Browser-level WebSocket for an externally managed browser. Omit `session_id` when this is set. | `{{ .env.BROWSER_WSS_ENDPOINT }}` |
 
 **Note**: Browser session management and `session_id` are handled automatically - just specify `role: script` and your script.
+
+## Use an externally managed browser
+
+If a browser service gives you a browser-level `ws://` or `wss://` endpoint, pass it as `ws_endpoint`. Rocketship connects to that browser for the step and does not inject a local browser start or stop.
+
+```yaml
+- name: "Check a hosted browser"
+  plugin: playwright
+  config:
+    role: script
+    ws_endpoint: "{{ .env.BROWSER_WSS_ENDPOINT }}"
+    script: |
+      page.goto("https://example.com")
+      result = {"title": page.title()}
+```
+
+Keep authenticated endpoint URLs in the environment or another secret store. They often contain a query-string token. The browser lifecycle remains managed by the service, so a later `stop` step cannot terminate it. For a hosted example, create a browser with [Cloudbrowser](https://cloudbrowser.tv/docs/connections) and pass its browser-level endpoint through `BROWSER_WSS_ENDPOINT`.
 
 ## Common Patterns
 

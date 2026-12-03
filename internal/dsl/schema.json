@@ -1002,6 +1002,10 @@
                     "type": "string",
                     "description": "Browser session identifier (optional - auto-injected by browser session management)"
                   },
+                  "ws_endpoint": {
+                    "type": "string",
+                    "description": "Browser-level ws:// or wss:// endpoint for an externally managed browser (for 'script' role)"
+                  },
                   "role": {
                     "type": "string",
                     "enum": ["start", "script", "stop"],
