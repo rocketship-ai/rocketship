@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"log"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -46,10 +47,11 @@ type startConfig struct {
 }
 
 type scriptConfig struct {
-	SessionID string
-	Language  string
-	Script    string
-	Env       map[string]string
+	SessionID  string
+	WSEndpoint string
+	Language   string
+	Script     string
+	Env        map[string]string
 }
 
 type stopConfig struct {
@@ -291,13 +293,17 @@ func (p *Plugin) handleStart(ctx context.Context, cfg *startConfig) (map[string]
 
 func (p *Plugin) handleScript(ctx context.Context, cfg *scriptConfig) (map[string]interface{}, error) {
 	logger := getLogger(ctx)
-	log.Printf("[DEBUG] handleScript: Reading session file for session_id=%s", cfg.SessionID)
-	wsEndpoint, _, err := sessionfile.Read(ctx, cfg.SessionID)
-	if err != nil {
-		log.Printf("[DEBUG] handleScript: Failed to read session file: %v", err)
-		return nil, fmt.Errorf("session %q is not active: %w", cfg.SessionID, err)
+	wsEndpoint := cfg.WSEndpoint
+	if wsEndpoint == "" {
+		log.Printf("[DEBUG] handleScript: Reading session file for session_id=%s", cfg.SessionID)
+		var err error
+		wsEndpoint, _, err = sessionfile.Read(ctx, cfg.SessionID)
+		if err != nil {
+			log.Printf("[DEBUG] handleScript: Failed to read session file: %v", err)
+			return nil, fmt.Errorf("session %q is not active: %w", cfg.SessionID, err)
+		}
 	}
-	log.Printf("[DEBUG] handleScript: Got wsEndpoint=%s from session file", wsEndpoint)
+	log.Printf("[DEBUG] handleScript: Using wsEndpoint=%s", redactWSEndpoint(wsEndpoint))
 
 	if cfg.Language != "" && strings.ToLower(cfg.Language) != "python" {
 		return nil, fmt.Errorf("unsupported language %q: only python is supported", cfg.Language)
@@ -343,7 +349,7 @@ func (p *Plugin) handleScript(ctx context.Context, cfg *scriptConfig) (map[strin
 		args = append(args, "--env-json", envJSON)
 	}
 
-	log.Printf("[DEBUG] handleScript: Executing python runner with args: %v", args)
+	log.Printf("[DEBUG] handleScript: Executing python runner")
 
 	cmd := exec.CommandContext(ctx, "python3", args...)
 	cmd.Env = append(os.Environ(), "PYTHONUNBUFFERED=1")
@@ -585,9 +591,31 @@ func parseStartConfig(config map[string]interface{}, ctx dsl.TemplateContext) (*
 }
 
 func parseScriptConfig(config map[string]interface{}, ctx dsl.TemplateContext) (*scriptConfig, error) {
-	sessionID, err := templateStringField(config, "session_id", ctx)
-	if err != nil {
-		return nil, err
+	sessionID := ""
+	if _, ok := config["session_id"]; ok {
+		var err error
+		sessionID, err = templateStringField(config, "session_id", ctx)
+		if err != nil {
+			return nil, err
+		}
+	}
+
+	wsEndpoint := ""
+	if _, ok := config["ws_endpoint"]; ok {
+		var err error
+		wsEndpoint, err = templateStringField(config, "ws_endpoint", ctx)
+		if err != nil {
+			return nil, err
+		}
+		if !strings.HasPrefix(wsEndpoint, "ws://") && !strings.HasPrefix(wsEndpoint, "wss://") {
+			return nil, errors.New("ws_endpoint must start with ws:// or wss://")
+		}
+	}
+	if sessionID == "" && wsEndpoint == "" {
+		return nil, errors.New("session_id or ws_endpoint is required")
+	}
+	if sessionID != "" && wsEndpoint != "" {
+		return nil, errors.New("session_id and ws_endpoint are mutually exclusive")
 	}
 
 	language := "python"
@@ -620,11 +648,25 @@ func parseScriptConfig(config map[string]interface{}, ctx dsl.TemplateContext) (
 	}
 
 	return &scriptConfig{
-		SessionID: sessionID,
-		Language:  language,
-		Script:    script,
-		Env:       env,
+		SessionID:  sessionID,
+		WSEndpoint: wsEndpoint,
+		Language:   language,
+		Script:     script,
+		Env:        env,
 	}, nil
+}
+
+func redactWSEndpoint(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil || parsed.Scheme == "" || parsed.Host == "" {
+		return "<invalid endpoint>"
+	}
+
+	redacted := fmt.Sprintf("%s://%s%s", parsed.Scheme, parsed.Host, parsed.EscapedPath())
+	if parsed.RawQuery != "" {
+		redacted += "?<redacted>"
+	}
+	return redacted
 }
 
 func parseStopConfig(config map[string]interface{}, ctx dsl.TemplateContext) (*stopConfig, error) {
